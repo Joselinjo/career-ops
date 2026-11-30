@@ -308,12 +308,14 @@ else if (accion === 'avisar') { // manda un archivo de texto por Telegram (bot s
     while (actual.length > 3900) { trozos.push(actual.slice(0, 3900)); actual = actual.slice(3900); }
   }
   if (actual.trim()) trozos.push(actual.trim());
+  // curl en vez de fetch: respeta el proxy de la nube. El token va por stdin (-K -), nunca en la línea de órdenes.
   for (const [i, t] of trozos.entries()) {
-    const r = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-      method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ chat_id: chat, text: trozos.length > 1 ? `(${i + 1}/${trozos.length})\n${t}` : t, disable_web_page_preview: true }),
-    }).catch(e => ({ ok: false, status: e.code || 'sin red' }));
-    if (!r.ok) { console.error(`Telegram no ha aceptado el mensaje ${i + 1} (HTTP ${r.status}).`); process.exit(1); }
+    const texto = trozos.length > 1 ? `(${i + 1}/${trozos.length})\n${t}` : t;
+    const r = spawnSync('curl', ['-sS', '-o', '/dev/null', '-w', '%{http_code}', '-K', '-',
+      '--data-urlencode', `chat_id=${chat}`, '--data-urlencode', `text=${texto}`, '--data-urlencode', 'disable_web_page_preview=true'],
+      { input: `url = "https://api.telegram.org/bot${token}/sendMessage"\n`, encoding: 'utf-8' });
+    const codigo = (r.stdout || '').trim();
+    if (codigo !== '200') { console.error(`Telegram no ha aceptado el mensaje ${i + 1} (HTTP ${codigo || 'sin respuesta'}; ${(r.stderr || '').trim().slice(0, 200)}).`); process.exit(1); }
   }
   console.log(`Aviso enviado por Telegram (${trozos.length} mensaje${trozos.length > 1 ? 's' : ''}).`);
 }
