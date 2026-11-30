@@ -3,7 +3,6 @@
     "allow": [
       "Bash(node:*)",
       "Bash(nohup node:*)",
-      "Bash(CAREER_OPS_TRUST_PROXY_EGRESS=1 node scan.mjs:*)",
       "Bash(npx:*)",
       "Bash(npm:*)",
       "Bash(tail:*)",
