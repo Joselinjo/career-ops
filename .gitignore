@@ -1,0 +1,11 @@
+# Repo público: solo viaja el código de sincronización y los datos CIFRADOS.
+# Todo lo que se descifra o se monta en la nube queda fuera de git.
+/*
+!/.gitignore
+!/README.md
+!/nube.mjs
+!/privado.enc
+!/privado.huella
+!/.claude/
+/.claude/*
+!/.claude/settings.json
