@@ -180,7 +180,8 @@ function fusionarPipeline(nuestro, suyo) {
 function ramasPendientes() {
   // Ramas de la nube con trabajo que todavía no está en HEAD, de la más antigua a la más reciente.
   return git(['for-each-ref', '--sort=committerdate', '--format=%(refname:short)', 'refs/remotes/origin']).out
-    .split('\n').filter(r => r && !['origin', 'origin/HEAD', 'origin/main'].includes(r))
+    // En el Mac también cuenta origin/main: la nube puede haber subido ahí directamente.
+    .split('\n').filter(r => r && !['origin', 'origin/HEAD', ...(EN_MAC ? [] : ['origin/main'])].includes(r))
     .filter(r => !git(['merge-base', '--is-ancestor', r, 'HEAD'], { permitirFallo: true }).ok);
 }
 
@@ -197,7 +198,7 @@ function recogerRamas() {
     const { cambiados, conflictos } = aplicarCambios(dBase, dSuyo, ROOT);
     // Deja constancia en git de que esa rama ya está recogida (el contenido ya se aplicó a mano).
     // El commit de la fusión guarda el contenido ya fusionado: así sirve de base fiable la próxima vez.
-    git(['merge', '-q', '-s', 'ours', '--no-edit', '-m', `Recogida ${rama}`, rama]);
+    git(['merge', '-q', '--no-ff', '-s', 'ours', '--no-edit', '-m', `Recogida ${rama}`, rama]);
     escribirCifrado();
     git(['add', ENC, HUELLA]);
     git(['commit', '-q', '--amend', '--no-edit']);
@@ -233,29 +234,25 @@ function guardarCifrado(mensaje) {
 // ---------------------------------------------------------------------------
 const [accion] = process.argv.slice(2);
 
-if (accion === 'subir' && EN_MAC) {
-  git(['checkout', '-q', 'main']);
-  git(['pull', '-q', '--ff-only', 'origin', 'main'], { permitirFallo: true });
-  guardarCifrado('Actualización automática');
-  git(['push', '-q', 'origin', 'main']);
-  console.log('Datos subidos (cifrados) a main.');
-}
-
-else if (accion === 'bajar') {
-  if (!EN_MAC) throw new Error('«bajar» es para el Mac.');
+// En el Mac, «subir» y «bajar» hacen lo mismo: primero recoger lo de la nube (para no pisarlo) y luego subir.
+if ((accion === 'bajar' || accion === 'subir') && EN_MAC) {
   git(['checkout', '-q', 'main']);
   git(['fetch', '-q', '--prune', 'origin']);
-  git(['merge', '-q', '--ff-only', 'origin/main'], { permitirFallo: true });
   const { hechas, conflictos } = recogerRamas();
   guardarCifrado(hechas.length ? `Actualización automática (recogidas ${hechas.length} ejecuciones de la nube)` : 'Actualización automática');
   git(['push', '-q', 'origin', 'main']);
-  for (const h of hechas) git(['push', '-q', 'origin', '--delete', h.rama.replace(/^origin\//, '')], { permitirFallo: true });
+  for (const h of hechas.filter(h => h.rama !== 'origin/main')) git(['push', '-q', 'origin', '--delete', h.rama.replace(/^origin\//, '')], { permitirFallo: true });
   if (!hechas.length) console.log('Nada nuevo de la nube.');
   for (const h of hechas) console.log(`Recogida ${h.rama}: ${h.cambiados} archivos actualizados.`);
+  console.log('Datos al día y subidos (cifrados) a main.');
   for (const c of conflictos) console.log(`CONFLICTO: ${c}. Se queda la versión del Mac; la de la nube está al lado con extensión .nube.`);
   const dir = path.join(ROOT, 'data', 'radar-empleo');
   const resumenes = fs.existsSync(dir) ? fs.readdirSync(dir).filter(f => f.endsWith('-resumen.md')).sort() : [];
   if (resumenes.length) console.log(`\nÚltimo resumen: data/radar-empleo/${resumenes.at(-1)}`);
+}
+
+else if (accion === 'bajar') {
+  throw new Error('«bajar» es para el Mac.');
 }
 
 else if (accion === 'preparar') {
