@@ -190,6 +190,10 @@ function recogerRamas() {
   for (const rama of ramasPendientes()) {
     const suyo = blob(rama);
     const mb = git(['merge-base', rama, 'HEAD'], { permitirFallo: true }).out;
+    if (!mb) { // sin historia común no se puede fusionar: se avisa y se sigue, sin tumbar el radar del día
+      console.log(`AVISO: ${rama} no comparte historia con ${EN_MAC ? 'main' : 'HEAD'}; no se recoge (revísala a mano).`);
+      continue;
+    }
     const base = mb ? blob(mb) : null;
     if (!suyo) continue;
     const dBase = tmp('base'), dSuyo = tmp('suyo');
@@ -258,6 +262,10 @@ else if (accion === 'bajar') {
 else if (accion === 'preparar') {
   if (EN_MAC) throw new Error('«preparar» es para la nube.');
   git(['fetch', '-q', '--prune', 'origin']);
+  // La nube clona solo los últimos ~50 commits. Sin la historia completa, una rama vieja ya recogida
+  // parece ajena a main y la fusión falla (2026-12-23, claude/radar-2026-12-15).
+  if (git(['rev-parse', '--is-shallow-repository'], { permitirFallo: true }).out === 'true'
+    && !git(['fetch', '-q', '--unshallow', 'origin'], { permitirFallo: true }).ok) console.log('AVISO: no he podido traer la historia completa de git.');
   const actual = blob('HEAD');
   if (!actual) throw new Error('No hay privado.enc en el repo.');
   descifrar(actual, ROOT);
